@@ -1,0 +1,556 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Gemini PDF RAG</title>
+  <style>
+    :root {
+      --bg: #f8fafc;
+      --card: #ffffff;
+      --surface: #f1f5f9;
+      --border: #e2e8f0;
+      --text: #0f172a;
+      --muted: #64748b;
+      --accent: #2563eb;
+      --accent-hover: #1d4ed8;
+      --danger: #dc2626;
+      --ok: #16a34a;
+      --shadow: 0 1px 3px rgba(15, 23, 42, 0.06), 0 1px 2px rgba(15, 23, 42, 0.04);
+    }
+    [data-theme="dark"] {
+      --bg: #0f172a;
+      --card: #1e293b;
+      --surface: #0f172a;
+      --border: #334155;
+      --text: #f1f5f9;
+      --muted: #94a3b8;
+      --accent: #3b82f6;
+      --accent-hover: #2563eb;
+      --danger: #ef4444;
+      --ok: #22c55e;
+      --shadow: 0 1px 3px rgba(0, 0, 0, 0.3);
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.5;
+      -webkit-font-smoothing: antialiased;
+    }
+    .container {
+      width: 100%;
+      max-width: 780px;
+      margin: 28px auto;
+      padding: 0 16px;
+      display: grid;
+      gap: 16px;
+    }
+    .header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+    h1 { margin: 0 0 2px; font-size: 1.45rem; letter-spacing: -0.01em; }
+    .subtitle { color: var(--muted); margin: 0; font-size: 0.92rem; }
+    .theme-toggle {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 0.85rem;
+      font-weight: 500;
+      color: var(--muted);
+      cursor: pointer;
+      user-select: none;
+      flex-shrink: 0;
+    }
+    .switch {
+      position: relative;
+      width: 44px;
+      height: 24px;
+      background: var(--border);
+      border-radius: 999px;
+      transition: background 0.2s;
+      padding: 0;
+      border: none;
+      cursor: pointer;
+    }
+    .switch::after {
+      content: "";
+      position: absolute;
+      top: 3px;
+      left: 3px;
+      width: 18px;
+      height: 18px;
+      background: #ffffff;
+      border-radius: 50%;
+      transition: transform 0.2s;
+    }
+    [data-theme="dark"] .switch { background: var(--accent); }
+    [data-theme="dark"] .switch::after { transform: translateX(20px); }
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 20px;
+      box-shadow: var(--shadow);
+      min-width: 0;
+    }
+    .card-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      margin-bottom: 12px;
+    }
+    .card h2 { margin: 0; font-size: 1.05rem; font-weight: 600; }
+    .upload-container {
+      display: flex;
+      gap: 12px;
+      align-items: stretch;
+      flex-wrap: wrap;
+    }
+    .dropzone {
+      flex: 1 1 280px;
+      min-width: 0;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      border: 1.5px dashed var(--border);
+      border-radius: 10px;
+      background: var(--surface);
+      padding: 10px 14px;
+      transition: border-color 0.2s, background 0.2s;
+      cursor: pointer;
+    }
+    .dropzone:hover, .dropzone.dragover {
+      border-color: var(--accent);
+    }
+    .dropzone.dragover {
+      background: rgba(37, 99, 235, 0.08);
+    }
+    .dropzone-text {
+      font-size: 0.9rem;
+      color: var(--muted);
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .dropzone-text strong {
+      color: var(--accent);
+      font-weight: 600;
+    }
+    .file-input-hidden {
+      display: none;
+    }
+    button.primary {
+      background: var(--accent);
+      color: #fff;
+      border: none;
+      border-radius: 8px;
+      padding: 9px 16px;
+      font-size: 0.92rem;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    button.primary:hover { background: var(--accent-hover); }
+    button.primary:disabled { opacity: 0.55; cursor: not-allowed; }
+    .btn-ghost {
+      background: transparent;
+      color: var(--muted);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 4px 10px;
+      font-size: 0.8rem;
+      cursor: pointer;
+    }
+    .btn-ghost:hover { color: var(--text); border-color: var(--muted); }
+    .btn-del {
+      background: transparent;
+      color: var(--danger);
+      border: 1px solid var(--danger);
+      border-radius: 6px;
+      padding: 4px 10px;
+      font-size: 0.8rem;
+      cursor: pointer;
+    }
+    .btn-del:hover { background: rgba(220, 38, 38, 0.08); }
+    .status {
+      margin-top: 10px;
+      font-size: 0.9rem;
+      color: var(--muted);
+    }
+    .status.ok { color: var(--ok); }
+    .status.err { color: var(--danger); }
+    .doc-list {
+      list-style: none;
+      padding: 0;
+      margin: 12px 0 0;
+      display: grid;
+      gap: 8px;
+    }
+    .doc-item {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 8px 12px;
+      font-size: 0.9rem;
+      word-break: break-word;
+    }
+    .doc-item button { flex-shrink: 0; }
+    .chat-thread {
+      display: grid;
+      gap: 12px;
+      max-height: 460px;
+      overflow-y: auto;
+      margin-bottom: 14px;
+      padding-right: 4px;
+    }
+    .chat-thread:empty { display: none; }
+    .msg {
+      border-radius: 10px;
+      padding: 12px 14px;
+      font-size: 0.94rem;
+      overflow-wrap: anywhere;
+      min-width: 0;
+    }
+    .msg.user {
+      background: var(--accent);
+      color: #ffffff;
+      justify-self: end;
+      max-width: 85%;
+    }
+    .msg.assistant {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      justify-self: stretch;
+    }
+    .msg-body p { margin: 0 0 8px; }
+    .msg-body p:last-child { margin-bottom: 0; }
+    .msg-body ul { margin: 4px 0 8px; padding-left: 20px; }
+    .msg-body li { margin-bottom: 4px; }
+    .msg-body code {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 4px;
+      padding: 1px 5px;
+      font-size: 0.88em;
+    }
+    .sources {
+      margin-top: 10px;
+      padding-top: 10px;
+      border-top: 1px solid var(--border);
+      display: grid;
+      gap: 6px;
+    }
+    .sources-title {
+      font-size: 0.8rem;
+      font-weight: 600;
+      color: var(--muted);
+    }
+    details.source-item {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 6px 10px;
+      font-size: 0.84rem;
+    }
+    details.source-item summary {
+      cursor: pointer;
+      color: var(--accent);
+      font-weight: 500;
+    }
+    .source-excerpt {
+      margin-top: 8px;
+      padding-top: 8px;
+      border-top: 1px solid var(--border);
+      color: var(--text);
+      font-size: 0.83rem;
+      line-height: 1.45;
+      white-space: pre-wrap;
+    }
+    .ask-row {
+      display: flex;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+    input[type="text"] {
+      flex: 1 1 220px;
+      min-width: 0;
+      background: var(--card);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 10px 12px;
+      font-size: 0.95rem;
+    }
+    input[type="text"]:focus {
+      outline: 2px solid var(--accent);
+      outline-offset: 1px;
+      border-color: var(--accent);
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <div class="header">
+      <div>
+        <h1>Gemini PDF RAG</h1>
+        <p class="subtitle">Drop one or more PDFs and chat with them.</p>
+      </div>
+      <div class="theme-toggle" onclick="toggleTheme()">
+        <span id="themeLabel">Light</span>
+        <button id="themeBtn" class="switch" type="button" aria-label="Toggle dark mode"></button>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-header">
+        <h2>1. Upload PDFs</h2>
+      </div>
+      <div class="upload-container">
+        <div id="dropzone" class="dropzone" onclick="document.getElementById('pdfFile').click()">
+          <span id="dropzoneText" class="dropzone-text"><strong>Choose PDFs</strong> or drag &amp; drop here</span>
+          <input id="pdfFile" class="file-input-hidden" type="file" accept=".pdf,application/pdf" multiple onchange="updateSelectedLabel()" />
+        </div>
+        <button id="uploadBtn" class="primary" type="button" onclick="uploadSelected()">Upload &amp; Index</button>
+      </div>
+      <div id="uploadStatus" class="status"></div>
+      <ul id="docList" class="doc-list"></ul>
+    </div>
+
+    <div class="card">
+      <div class="card-header">
+        <h2>2. Chat with Your PDFs</h2>
+        <button class="btn-ghost" type="button" onclick="clearChat()">Clear chat</button>
+      </div>
+      <div id="chatThread" class="chat-thread"></div>
+      <form class="ask-row" onsubmit="askQuestion(event)">
+        <input id="questionInput" type="text" placeholder="Ask a question or follow-up..." required />
+        <button id="askBtn" class="primary" type="submit">Send</button>
+      </form>
+    </div>
+  </div>
+
+  <script>
+    const chatHistory = [];
+
+    async function loadDocs() {
+      const res = await fetch("/documents");
+      const data = await res.json();
+      const list = document.getElementById("docList");
+      list.innerHTML = "";
+      if (!data.documents || data.documents.length === 0) {
+        list.innerHTML = '<li class="status">No PDFs uploaded yet.</li>';
+        return;
+      }
+      for (const doc of data.documents) {
+        const li = document.createElement("li");
+        li.className = "doc-item";
+        li.innerHTML = `
+          <span><strong>${escapeHtml(doc.source)}</strong> (${doc.chunks} chunks)</span>
+          <button class="btn-del" onclick="deleteDoc('${encodeURIComponent(doc.source)}')">Delete</button>
+        `;
+        list.appendChild(li);
+      }
+    }
+
+    async function uploadFiles(fileList) {
+      const status = document.getElementById("uploadStatus");
+      const btn = document.getElementById("uploadBtn");
+      const files = Array.from(fileList || []).filter(f => f.name.toLowerCase().endsWith(".pdf"));
+      if (!files.length) {
+        status.className = "status err";
+        status.textContent = "Please choose or drop at least one .pdf file.";
+        return;
+      }
+
+      const formData = new FormData();
+      for (const f of files) {
+        formData.append("files", f);
+      }
+
+      btn.disabled = true;
+      status.className = "status";
+      status.textContent = `Uploading and indexing ${files.length} PDF(s)...`;
+      try {
+        const res = await fetch("/ingest-batch", { method: "POST", body: formData });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.detail || "Upload failed");
+        const names = data.results.map(r => `${r.filename} (${r.chunks_indexed})`).join(", ");
+        status.className = "status ok";
+        status.textContent = `Indexed ${data.results.length} file(s): ${names}`;
+        document.getElementById("pdfFile").value = "";
+        updateSelectedLabel();
+        await loadDocs();
+      } catch (err) {
+        status.className = "status err";
+        status.textContent = err.message;
+      } finally {
+        btn.disabled = false;
+      }
+    }
+
+    function updateSelectedLabel() {
+      const files = Array.from(document.getElementById("pdfFile").files || []);
+      const label = document.getElementById("dropzoneText");
+      if (!files.length) {
+        label.innerHTML = "<strong>Choose PDFs</strong> or drag &amp; drop here";
+      } else if (files.length === 1) {
+        label.textContent = files[0].name;
+      } else {
+        label.textContent = `${files.length} PDFs selected: ${files.map(f => f.name).join(", ")}`;
+      }
+    }
+
+    function uploadSelected() {
+      uploadFiles(document.getElementById("pdfFile").files);
+    }
+
+    const dropzone = document.getElementById("dropzone");
+    dropzone.addEventListener("dragover", (e) => {
+      e.preventDefault();
+      dropzone.classList.add("dragover");
+    });
+    dropzone.addEventListener("dragleave", () => dropzone.classList.remove("dragover"));
+    dropzone.addEventListener("drop", (e) => {
+      e.preventDefault();
+      dropzone.classList.remove("dragover");
+      if (e.dataTransfer.files.length) {
+        uploadFiles(e.dataTransfer.files);
+      }
+    });
+
+    async function deleteDoc(encodedName) {
+      await fetch(`/documents/${encodedName}`, { method: "DELETE" });
+      await loadDocs();
+    }
+
+    function clearChat() {
+      chatHistory.length = 0;
+      document.getElementById("chatThread").innerHTML = "";
+    }
+
+    function appendUserMessage(text) {
+      const thread = document.getElementById("chatThread");
+      const div = document.createElement("div");
+      div.className = "msg user";
+      div.textContent = text;
+      thread.appendChild(div);
+      thread.scrollTop = thread.scrollHeight;
+    }
+
+    function appendAssistantPlaceholder() {
+      const thread = document.getElementById("chatThread");
+      const div = document.createElement("div");
+      div.className = "msg assistant";
+      div.innerHTML = '<div class="msg-body">Thinking...</div><div class="sources" style="display:none"></div>';
+      thread.appendChild(div);
+      thread.scrollTop = thread.scrollHeight;
+      return div;
+    }
+
+    async function askQuestion(e) {
+      e.preventDefault();
+      const qInput = document.getElementById("questionInput");
+      const btn = document.getElementById("askBtn");
+      const question = qInput.value.trim();
+      if (!question) return;
+
+      qInput.value = "";
+      btn.disabled = true;
+      appendUserMessage(question);
+      const assistantEl = appendAssistantPlaceholder();
+      const bodyEl = assistantEl.querySelector(".msg-body");
+      const sourcesEl = assistantEl.querySelector(".sources");
+
+      try {
+        const res = await fetch("/query", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ question, history: chatHistory })
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.detail || "Query failed");
+
+        bodyEl.innerHTML = renderMarkdown(data.answer);
+        if (data.sources && data.sources.length) {
+          sourcesEl.style.display = "grid";
+          sourcesEl.innerHTML = '<div class="sources-title">Sources (click to view excerpt):</div>';
+          for (const s of data.sources) {
+            const details = document.createElement("details");
+            details.className = "source-item";
+            details.innerHTML = `
+              <summary>${escapeHtml(s.source)} — Page ${s.page} (chunk ${s.chunk + 1})</summary>
+              <div class="source-excerpt">${escapeHtml(s.text)}</div>
+            `;
+            sourcesEl.appendChild(details);
+          }
+        }
+
+        chatHistory.push({ role: "user", content: question });
+        chatHistory.push({ role: "assistant", content: data.answer });
+      } catch (err) {
+        bodyEl.textContent = "Error: " + err.message;
+      } finally {
+        btn.disabled = false;
+        const thread = document.getElementById("chatThread");
+        thread.scrollTop = thread.scrollHeight;
+      }
+    }
+
+    function escapeHtml(str) {
+      return str.replace(/[&<>"']/g, m => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]));
+    }
+
+    function renderMarkdown(md) {
+      const lines = escapeHtml(md).split(/\r?\n/);
+      let html = "";
+      let inList = false;
+
+      const formatInline = (text) => text
+        .replace(/`([^`]+)`/g, "<code>$1</code>")
+        .replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>")
+        .replace(/\*([^*]+)\*/g, "<em>$1</em>");
+
+      for (const line of lines) {
+        const bullet = line.match(/^\s*[-*]\s+(.*)$/);
+        if (bullet) {
+          if (!inList) { html += "<ul>"; inList = true; }
+          html += `<li>${formatInline(bullet[1])}</li>`;
+        } else {
+          if (inList) { html += "</ul>"; inList = false; }
+          if (line.trim()) {
+            html += `<p>${formatInline(line)}</p>`;
+          }
+        }
+      }
+      if (inList) html += "</ul>";
+      return html;
+    }
+
+    function applyTheme(theme) {
+      document.documentElement.setAttribute("data-theme", theme);
+      document.getElementById("themeLabel").textContent = theme === "dark" ? "Dark" : "Light";
+      localStorage.setItem("theme", theme);
+    }
+
+    function toggleTheme() {
+      const current = document.documentElement.getAttribute("data-theme") || "light";
+      applyTheme(current === "dark" ? "light" : "dark");
+    }
+
+    applyTheme(localStorage.getItem("theme") || "light");
+    loadDocs();
+  </script>
+</body>
+</html>
